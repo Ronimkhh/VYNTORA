@@ -59,7 +59,7 @@ The recommended way to build is GitHub Actions; no local Android SDK is required
    - Download `ai-motion-debug-apk` from the workflow run's **Artifacts** section, or
    - Open the rolling pre-release **`debug-latest`** on the repository's **Releases** page and download `app-debug.apk` directly in a browser.
 
-The debug APK is signed with the standard Android debug keystore, so it can be installed on any device with **Install unknown apps** enabled.
+The APK is signed with the repository's stable update key (`keystore/ai-motion-debug.p12`) and CI assigns an increasing `versionCode` (`100000 + run_number`), so each new download installs over the previous one as an update. Builds installed before this key was introduced were signed with an ephemeral runner key and need one uninstall before updates work. See `keystore/README.md` for the optional CI signing-secret override.
 
 ## Local build (optional)
 
@@ -86,7 +86,7 @@ Requirements: JDK 17+ and Android SDK Platform 36.
           "id": "gaussian_blur",
           "name": "Gaussian Blur",
           "category": "BLUR",
-          "description": "...",
+          "description": "Animated glow behind the subject",
           "params": [
             { "type": "float", "id": "strength", "label": "Strength", "min": 0.0, "max": 100.0, "default": 15.0, "unit": "px" }
           ]

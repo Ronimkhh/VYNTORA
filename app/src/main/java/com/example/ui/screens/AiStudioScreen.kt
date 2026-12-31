@@ -1577,6 +1577,9 @@ private fun AiStudioSettingsView(viewModel: AppViewModel, originLabel: String, o
     val mcpServers by viewModel.mcpServers.collectAsStateWithLifecycle()
 
     var tab by remember { mutableIntStateOf(0) }
+    var modelPickerOpen by remember { mutableStateOf(false) }
+    var modelSearch by remember { mutableStateOf("") }
+    var modelPageSize by remember { mutableIntStateOf(40) }
     val provider = providers.firstOrNull { it.id == selectedProviderId } ?: providers.firstOrNull()
     val activeModelId = selectedModelId.ifBlank { provider?.selectedModel.orEmpty() }
     val providerSummary = if (provider == null) {
@@ -1622,6 +1625,72 @@ private fun AiStudioSettingsView(viewModel: AppViewModel, originLabel: String, o
                     },
                     color = if (providerNeedsKey || provider == null) StudioPalette.Warning else StudioPalette.Success
                 )
+            }
+            if (provider != null && provider.availableModels.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Quick model switch",
+                        style = AppText.Label,
+                        color = StudioPalette.TextSecondary
+                    )
+                    StudioButton(
+                        text = "Search all ${provider.availableModels.size}",
+                        onClick = {
+                            modelSearch = ""
+                            modelPageSize = 40
+                            modelPickerOpen = true
+                        },
+                        style = StudioButtonStyle.Ghost,
+                        modifier = Modifier.testTag("ai_settings_model_search_button")
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    provider.availableModels.take(24).forEach { model ->
+                        StudioChip(
+                            text = model.displayName,
+                            selected = model.id == activeModelId,
+                            onClick = { viewModel.selectProviderAndModelLocal(provider.id, model.id) },
+                            modifier = Modifier.testTag("ai_settings_model_${model.id}")
+                        )
+                    }
+                }
+                if (provider.availableModels.size > 24) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "${provider.availableModels.size - 24} more models — tap Search all to filter the full list.",
+                        style = AppText.Secondary,
+                        color = StudioPalette.TextMuted
+                    )
+                }
+                if (modelPickerOpen) {
+                    ModelPickerDialog(
+                        models = provider.availableModels,
+                        currentModelId = activeModelId,
+                        search = modelSearch,
+                        onSearchChange = {
+                            modelSearch = it
+                            modelPageSize = 40
+                        },
+                        pageSize = modelPageSize,
+                        onShowMore = { modelPageSize += 40 },
+                        onSelect = { model ->
+                            modelPickerOpen = false
+                            viewModel.selectProviderAndModelLocal(provider.id, model.id)
+                        },
+                        onDismiss = { modelPickerOpen = false }
+                    )
+                }
             }
             Spacer(Modifier.height(10.dp))
             StudioButton(

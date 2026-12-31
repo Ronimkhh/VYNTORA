@@ -1,5 +1,8 @@
 package com.example.ui.screens.editor
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import com.example.ui.theme.StudioPalette
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
@@ -33,6 +36,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +46,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -117,6 +122,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -128,6 +134,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -143,6 +150,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,6 +160,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.ui.icons.AppNavIcons
 import com.example.ui.icons.AudioIcons
 import com.example.ui.icons.ChromeIcons
@@ -351,15 +362,19 @@ fun EditorScreen(
         }
     }
 
+    ImmersiveEditorStatusBar()
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = colors.gutter,
-            contentWindowInsets = WindowInsets.statusBars,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(colors.topBar)
+                        .statusBarsPadding()
+                        .displayCutoutPadding()
                         .padding(horizontal = 6.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -458,74 +473,102 @@ fun EditorScreen(
                 }
             }
         ) { innerPadding ->
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
                     .then(if (bottomInsetHandledByShell) Modifier else Modifier.navigationBarsPadding())
             ) {
+                // Source-inspired adaptive thresholds: tablet >= 600 dp smallest width,
+                // tablet editor >= 768 dp, wide/rail editor >= 840 dp landscape. Landscape phones
+                // also use the side-by-side branch so the preview is never squeezed into a strip.
+                val wideLayout = EditorLayoutPolicy.isWide(maxWidth.value, maxHeight.value)
+                val toolOpen = activeTool != EditorToolPanel.NONE
+                val phonePreviewHeight = EditorLayoutPolicy.phonePreviewHeightDp(
+                    maxHeightDp = maxHeight.value,
+                    toolOpen = toolOpen,
+                    hasSelection = selectedLayer != null
+                ).dp
+                val previewWeight = when {
+                    !wideLayout -> 0.44f
+                    toolOpen -> 0.36f
+                    maxWidth < 700.dp -> 0.34f
+                    else -> 0.44f
+                }
+
+                val previewStage: @Composable (Modifier) -> Unit = { stageModifier ->
                 // ==================== PREVIEW CANVAS + GUTTERS ====================
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .background(colors.gutter),
+                    modifier = stageModifier
+                        .background(colors.gutter)
+                        .testTag("editor_preview_stage"),
                     contentAlignment = Alignment.Center
                 ) {
-                    val aspect = (project.width.toFloat() / max(1, project.height).toFloat()).coerceIn(0.3f, 3f)
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(aspect, matchHeightConstraintsFirst = true)
-                            .background(Color(project.backgroundColorArgb.toInt()))
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (previewBitmap != null) {
-                            Image(
-                                bitmap = previewBitmap.asImageBitmap(),
-                                contentDescription = "Composition canvas",
-                                contentScale = ContentScale.FillBounds,
-                                modifier = Modifier.fillMaxSize()
+                        val aspect = (project.width.toFloat() / max(1, project.height).toFloat()).coerceIn(0.3f, 3f)
+                        val fittedWidth = min(maxWidth.value, maxHeight.value * aspect).coerceAtLeast(1f)
+                        val fittedHeight = (fittedWidth / aspect).coerceAtLeast(1f)
+                        Box(
+                            modifier = Modifier
+                                .size(fittedWidth.dp, fittedHeight.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(project.backgroundColorArgb.toInt()))
+                                .border(1.dp, colors.borderSubtle.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                                .testTag("editor_preview_canvas")
+                        ) {
+                            if (previewBitmap != null) {
+                                Image(
+                                    bitmap = previewBitmap.asImageBitmap(),
+                                    contentDescription = "Composition canvas",
+                                    contentScale = ContentScale.FillBounds,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+
+                            // Direct Canvas Hit-test, Drag & Selection Overlay
+                            CanvasInteractionOverlay(
+                                project = project,
+                                selectedLayer = selectedLayer,
+                                playheadMs = playheadMs,
+                                activeTool = activeTool,
+                                isLockedByAi = isLockedByAi,
+                                eyedropperActive = eyedropperActive,
+                                showSafeFrameGuides = showSafeFrameGuides,
+                                previewBitmap = previewBitmap,
+                                onEyedropperPick = { pickedArgb ->
+                                    eyedropperActive = false
+                                    onMutateSelectedLayer { it.copy(fill = it.fill.copy(solidColorArgb = pickedArgb)) }
+                                },
+                                onSelectLayer = onSelectLayer,
+                                onDoubleTapText = { layer -> showTextDialog = layer },
+                                onTransformSelectedLive = { dxProj, dyProj, zoom, rotationDeg ->
+                                    val cur = selectedLayer ?: return@CanvasInteractionOverlay
+                                    val st = KeyframeEvaluator.evaluateLayer(cur, playheadMs, project.layers)
+                                    val updates = mutableMapOf<String, Float>()
+                                    if (dxProj != 0f || dyProj != 0f) {
+                                        updates[PropertyKeys.X] = st.x + dxProj
+                                        updates[PropertyKeys.Y] = st.y + dyProj
+                                    }
+                                    if (zoom != 1f) {
+                                        updates[PropertyKeys.SCALE_X] = st.scaleX * zoom
+                                        updates[PropertyKeys.SCALE_Y] = st.scaleY * zoom
+                                    }
+                                    if (rotationDeg != 0f) {
+                                        updates[PropertyKeys.ROTATION_Z] = st.rotationZ + rotationDeg
+                                    }
+                                    if (updates.isNotEmpty()) onSetAnimatedFloats(updates, true)
+                                },
+                                onDragGradientAngleLive = { deg ->
+                                    onMutateSelectedLayerLive { it.copy(fill = it.fill.copy(gradientAngleDeg = deg)) }
+                                },
+                                onEndGesture = onEndFastGesture
                             )
                         }
-
-                        // Direct Canvas Hit-test, Drag & Selection Overlay
-                        CanvasInteractionOverlay(
-                            project = project,
-                            selectedLayer = selectedLayer,
-                            playheadMs = playheadMs,
-                            activeTool = activeTool,
-                            isLockedByAi = isLockedByAi,
-                            eyedropperActive = eyedropperActive,
-                            showSafeFrameGuides = showSafeFrameGuides,
-                            previewBitmap = previewBitmap,
-                            onEyedropperPick = { pickedArgb ->
-                                eyedropperActive = false
-                                onMutateSelectedLayer { it.copy(fill = it.fill.copy(solidColorArgb = pickedArgb)) }
-                            },
-                            onSelectLayer = onSelectLayer,
-                            onDoubleTapText = { layer -> showTextDialog = layer },
-                            onTransformSelectedLive = { dxProj, dyProj, zoom, rotationDeg ->
-                                val cur = selectedLayer ?: return@CanvasInteractionOverlay
-                                val st = KeyframeEvaluator.evaluateLayer(cur, playheadMs, project.layers)
-                                val updates = mutableMapOf<String, Float>()
-                                if (dxProj != 0f || dyProj != 0f) {
-                                    updates[PropertyKeys.X] = st.x + dxProj
-                                    updates[PropertyKeys.Y] = st.y + dyProj
-                                }
-                                if (zoom != 1f) {
-                                    updates[PropertyKeys.SCALE_X] = st.scaleX * zoom
-                                    updates[PropertyKeys.SCALE_Y] = st.scaleY * zoom
-                                }
-                                if (rotationDeg != 0f) {
-                                    updates[PropertyKeys.ROTATION_Z] = st.rotationZ + rotationDeg
-                                }
-                                if (updates.isNotEmpty()) onSetAnimatedFloats(updates, true)
-                            },
-                            onDragGradientAngleLive = { deg ->
-                                onMutateSelectedLayerLive { it.copy(fill = it.fill.copy(gradientAngleDeg = deg)) }
-                            },
-                            onEndGesture = onEndFastGesture
-                        )
                     }
 
                     // Zoom-Fit button in top-left gutter matching Effects & Edit Shape screenshots
@@ -545,7 +588,9 @@ fun EditorScreen(
                         }
                     }
                 }
+                }
 
+                val transportRow: @Composable () -> Unit = {
                 // ==================== 7 GOLD TRANSPORT BUTTONS ====================
                 Row(
                     modifier = Modifier
@@ -616,8 +661,11 @@ fun EditorScreen(
                         )
                     }
                 }
+                }
 
+                val timelineWorkspace: @Composable (Modifier) -> Unit = { workspaceModifier ->
                 // ==================== ALIGHT MOTION TIMELINE & KEYFRAME WORKSPACE ====================
+                Box(modifier = workspaceModifier.clipToBounds()) {
                 AlightTimelineWorkspace(
                     project = project,
                     playheadMs = playheadMs,
@@ -711,10 +759,14 @@ fun EditorScreen(
                                 onMirrorKf = onMirrorKeyframes
                             )
                         }
-                    }
+                    },
+                    modifier = Modifier.fillMaxSize()
                 )
+                }
+                }
 
-                // ==================== 8-ITEM TOOL DOCK (directly above the shell bottom nav) ====================
+                val toolDock: @Composable () -> Unit = {
+                // ==================== 8-ITEM TOOL DOCK ====================
                 EditorToolDock(
                     colors = colors,
                     onAdd = { showAddLayerSheet = true },
@@ -730,6 +782,45 @@ fun EditorScreen(
                     onAi = onOpenAiStudio,
                     onMore = { showMoreSheet = true }
                 )
+                }
+
+                if (wideLayout) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        previewStage(
+                            Modifier
+                                .weight(previewWeight)
+                                .fillMaxHeight()
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f - previewWeight)
+                                .fillMaxHeight()
+                        ) {
+                            transportRow()
+                            timelineWorkspace(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                            )
+                            toolDock()
+                        }
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        previewStage(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(phonePreviewHeight)
+                        )
+                        transportRow()
+                        timelineWorkspace(
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        )
+                        toolDock()
+                    }
+                }
             }
         }
 
@@ -975,6 +1066,32 @@ fun EditorScreen(
             }
         )
     }
+}
+
+/**
+ * Hides the system status bar while the Editor is composed so the top bar actions remain
+ * reachable and notification icons cannot overlap them. Restores the bar on exit.
+ */
+@Composable
+private fun ImmersiveEditorStatusBar() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = view.context.findActivity()?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        controller?.let { c ->
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsetsCompat.Type.statusBars())
+        }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+}
+
+private fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

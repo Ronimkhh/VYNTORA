@@ -23,11 +23,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -552,6 +555,8 @@ private fun ColumnScope.SettingsAiProvider(
         val scope = rememberCoroutineScope()
         var providerMenuOpen by remember(provider.id) { mutableStateOf(false) }
         var modelMenuOpen by remember(provider.id) { mutableStateOf(false) }
+        var modelSearch by remember(provider.id) { mutableStateOf("") }
+        var modelPageSize by remember(provider.id) { mutableIntStateOf(40) }
         var apiKeyInput by remember(provider.id) { mutableStateOf("") }
         var showApiKey by remember(provider.id) { mutableStateOf(false) }
         var endpointInput by remember(provider.id, provider.baseUrl) { mutableStateOf(provider.baseUrl) }
@@ -637,7 +642,11 @@ private fun ColumnScope.SettingsAiProvider(
                             .clip(RoundedCornerShape(10.dp))
                             .background(StudioPalette.InputBg)
                             .border(1.dp, StudioPalette.Border, RoundedCornerShape(10.dp))
-                            .studioClickable { modelMenuOpen = true }
+                            .studioClickable {
+                                modelSearch = ""
+                                modelPageSize = 40
+                                modelMenuOpen = true
+                            }
                             .padding(horizontal = 12.dp, vertical = 11.dp)
                             .testTag("ai_model_dropdown"),
                         verticalAlignment = Alignment.CenterVertically
@@ -665,27 +674,31 @@ private fun ColumnScope.SettingsAiProvider(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    StudioDropdownMenu(
-                        expanded = modelMenuOpen,
-                        onDismissRequest = { modelMenuOpen = false },
-                        items = provider.availableModels.map { model ->
-                            StudioMenuItem(
-                                label = "${model.displayName} · ${model.id}",
-                                icon = if (model.id == currentModelId) TextIcons.Tick else null,
-                                tint = if (model.id == currentModelId) StudioPalette.Accent else StudioPalette.TextPrimary,
-                                onClick = {
-                                    modelMenuOpen = false
-                                    viewModel.selectProviderAndModelLocal(provider.id, model.id)
-                                }
-                            )
-                        }
-                    )
                 }
             } else {
                 Text(
                     text = "No model list is stored for this provider yet. Enter the exact model ID below or tap Fetch models.",
                     style = AppText.Secondary,
                     color = StudioPalette.TextSecondary
+                )
+            }
+
+            if (modelMenuOpen) {
+                ModelPickerDialog(
+                    models = provider.availableModels,
+                    currentModelId = currentModelId,
+                    search = modelSearch,
+                    onSearchChange = {
+                        modelSearch = it
+                        modelPageSize = 40
+                    },
+                    pageSize = modelPageSize,
+                    onShowMore = { modelPageSize += 40 },
+                    onSelect = { model ->
+                        modelMenuOpen = false
+                        viewModel.selectProviderAndModelLocal(provider.id, model.id)
+                    },
+                    onDismiss = { modelMenuOpen = false }
                 )
             }
 
@@ -963,6 +976,162 @@ private fun ColumnScope.SettingsAiProvider(
 
         Spacer(Modifier.height(14.dp))
         NoticeBanner("Provider, model, key and endpoint changes apply to AI Studio immediately. Built-in Gemini additionally requires App Check verification for this app.")
+    }
+}
+
+/** Case-insensitive model search across model ID, display name and provider name. */
+fun filterProviderModels(
+    models: List<com.example.model.ModelInfo>,
+    search: String
+): List<com.example.model.ModelInfo> {
+    val query = search.trim().lowercase()
+    if (query.isEmpty()) return models
+    return models.filter { model ->
+        model.id.lowercase().contains(query) ||
+            model.displayName.lowercase().contains(query) ||
+            model.providerName.lowercase().contains(query)
+    }
+}
+
+/**
+ * Searchable, paginated model picker over the provider's real fetched/bundled model list.
+ * A page is shown at a time (40 rows) so providers returning hundreds of models stay fast.
+ */
+@Composable
+fun ModelPickerDialog(
+    models: List<com.example.model.ModelInfo>,
+    currentModelId: String,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    pageSize: Int,
+    onShowMore: () -> Unit,
+    onSelect: (com.example.model.ModelInfo) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val filtered = remember(models, search) { filterProviderModels(models, search) }
+    val visible = filtered.take(pageSize.coerceAtLeast(1))
+    val hasMore = visible.size < filtered.size
+
+    StudioDialog(
+        onDismissRequest = onDismiss,
+        title = "Choose model",
+        confirmText = "Close",
+        onConfirm = onDismiss
+    ) {
+        StudioTextField(
+            value = search,
+            onValueChange = onSearchChange,
+            placeholder = "Search ${models.size} models by name or ID",
+            singleLine = true,
+            leadingIcon = TextIcons.Search,
+            trailing = {
+                if (search.isNotEmpty()) {
+                    StudioIconButton(
+                        icon = ChromeIcons.Close,
+                        contentDescription = "Clear model search",
+                        onClick = { onSearchChange("") },
+                        size = 28.dp,
+                        iconSize = 14.dp
+                    )
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("ai_model_search")
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "${filtered.size} of ${models.size} models",
+                style = AppText.Secondary,
+                color = StudioPalette.TextMuted
+            )
+            if (search.isNotBlank()) {
+                Text(
+                    text = "Filtered",
+                    style = AppText.Metadata,
+                    color = StudioPalette.Accent
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (filtered.isEmpty()) {
+            Text(
+                text = "No models match \"$search\".",
+                style = AppText.Body,
+                color = StudioPalette.TextSecondary,
+                modifier = Modifier.padding(vertical = 18.dp)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 340.dp)
+                    .testTag("ai_model_picker_list"),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(visible, key = { it.id }) { model ->
+                    val selected = model.id == currentModelId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (selected) StudioPalette.AccentSubtleBg else StudioPalette.CardPanel)
+                            .border(
+                                1.dp,
+                                if (selected) StudioPalette.Accent else StudioPalette.Divider,
+                                RoundedCornerShape(9.dp)
+                            )
+                            .studioClickable { onSelect(model) }
+                            .padding(horizontal = 10.dp, vertical = 9.dp)
+                            .testTag("ai_model_item_${model.id}"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = model.displayName,
+                                style = AppText.BodyMedium,
+                                color = if (selected) StudioPalette.Accent else StudioPalette.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = model.id,
+                                style = AppText.Timecode,
+                                color = StudioPalette.TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (selected) {
+                            Icon(
+                                imageVector = TextIcons.Tick,
+                                contentDescription = "Selected model",
+                                tint = StudioPalette.Accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                if (hasMore) {
+                    item(key = "__model_picker_more__") {
+                        StudioButton(
+                            text = "Show more (${filtered.size - visible.size} remaining)",
+                            onClick = onShowMore,
+                            style = StudioButtonStyle.Secondary,
+                            fillWidth = true,
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .testTag("ai_model_picker_more")
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

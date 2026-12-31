@@ -292,4 +292,17 @@ The master prompt requires palette tokens in stages: `tokens.source` first, then
 | Phase 7: effects audit and thumbnails | Audit SOURCE icons/effects against TARGET `EffectCatalog`; generate or license thumbnails; no SOURCE art copy | Section 5 Effects adapter, section 6 |
 | Phase 8: cleanup and NOTICE | Remove temporary TARGET UI/THEME scaffolding, verify no placeholder markers or forbidden dependencies, align `THIRD_PARTY_NOTICES.md` and credits with SOURCE `NOTICE`, confirm CI green | Sections 3, 6, 9 |
 
+### 10.1 Local implementation pass (uncommitted, awaiting CI)
+
+Applied locally after Phase 1; not yet compiled or pushed (CI is deferred until explicit approval):
+
+- **Shell (Phase 2):** `MainActivity` excludes `AppMode.EDITOR` from `navVisible`, overlays `AppBottomNav` in the root `Box` with a deterministic top-level bottom reserve so the content viewport never resizes during tab switches, and passes `bottomInsetHandledByShell = false` to the Editor.
+- **Editor (Phase 4 partial):** `EditorScreen` hides the system status bar while composed and restores it on exit; top bar pads for the status-bar inset when visible; preview is a bounded, fitted, rounded stage (phone: 156–292 dp by selection/tool state). Landscape/wide layouts use a side-by-side preview + transport/timeline/dock split driven by `EditorLayoutPolicy` (tablet 600 dp smallest width, tablet editor 768 dp, wide/rail editor 840 dp, landscape fallback 600 dp); timeline area is weight-constrained and clipped.
+- **Preview latency (Phase 6):** `AppViewModel` conflates active project, playhead, fast-drag and playback state with `collectLatest`, renders off the main thread, and uses 288 px fast / 540 px playing / 720 px idle preview dimensions.
+- **Provider/model (Phase 6):** ProviderClients fetches the full provider model list (deduplicated, no 25/30-item truncation); Settings → AI Provider and AI Studio settings both open the shared searchable, paginated (40 per page) `ModelPickerDialog` over that real list (`filterProviderModels` is unit-tested), while AI Studio settings keeps a quick switch row for the first 24 models.
+- **Tokens/motion (Phase 2):** `ui/transplant/tokens/SourceTokens.kt` and `ui/transplant/motion/MotionTokens.kt` add `tokens.source` data and reduce-motion/animation-speed aware motion tokens; `Theme.kt` provides `LocalMotionTokens` and `LocalSourcePalette` without changing the fixed Studio Dark palette.
+- **Effects/NOTICE (Phase 7/8 partial):** effect library cards draw original procedural thumbnails from `EffectCatalog` category metadata; `THIRD_PARTY_NOTICES.md` and the About credits record the adapted token/motion files and procedural thumbnails.
+- **Update packaging:** `app/build.gradle.kts` gives debug and fallback release builds a stable bundled PKCS#12 update key (`keystore/ai-motion-debug.p12`) and reads `VERSION_CODE`/`VERSION_NAME` from the environment; the CI workflow derives `100000 + run_number`, restores optional signing secrets (JKS or PKCS12, shared by debug and release), and only updates the rolling `debug-latest` release from `main`.
+- **Tests added:** `TransplantTokensTest`, `EditorLayoutPolicyTest`, `ModelPickerFilterTest` cover motion scaling, adaptive editor thresholds/preview bounds, and provider model filtering.
+
 Each later phase must update these docs when a mapping, adapter signature or source pin changes.

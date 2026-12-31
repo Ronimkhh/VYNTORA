@@ -189,7 +189,8 @@ fun AlightTimelineWorkspace(
     onOpenTool: (EditorToolPanel) -> Unit,
     onEditTextLayer: (LayerNode) -> Unit,
     onOpenAddLayer: () -> Unit,
-    toolPanelContent: @Composable () -> Unit
+    toolPanelContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = LocalAiMotionColors.current
     val density = LocalDensity.current
@@ -233,7 +234,7 @@ fun AlightTimelineWorkspace(
     }
 
     BoxWithConstraints(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .background(colors.canvasBg)
     ) {

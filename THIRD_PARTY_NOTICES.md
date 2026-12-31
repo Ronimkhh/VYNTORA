@@ -20,6 +20,16 @@ adapted from the AbsentMotion project (`shared/kotlin/app/absentmotion/ui/**` an
   line icons authored for this app in the same 24 dp / rounded-stroke family (bottom navigation,
   Settings categories, send). Text invites and theme/component structure were re-authored in
   Compose against TARGET's own models and engine.
+- Palette token values and motion timing/easing constants adapted from AbsentMotion
+  `ui/theme/Am.kt` and `ui/theme/Motion.kt` live in
+  `app/src/main/java/com/example/ui/transplant/tokens/SourceTokens.kt` and
+  `app/src/main/java/com/example/ui/transplant/motion/MotionTokens.kt`. They are scaffolding
+  for the token resolver; the live AI Motion palette remains TARGET's `StudioPalette`.
+- Effect library thumbnails in `ui/screens/editor/EffectsPanels.kt` are drawn procedurally with
+  Compose primitives from TARGET `EffectCatalog` metadata. No AbsentMotion effect art,
+  thumbnails, effect packs, shaders or assets are bundled.
+- The stable update signing identity in `keystore/ai-motion-debug.p12` is generated for AI
+  Motion and contains no third-party material.
 
 ## Fonts
 

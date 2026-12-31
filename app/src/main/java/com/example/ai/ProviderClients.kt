@@ -282,7 +282,7 @@ object ProviderClients {
                                 providerName = providerName,
                                 supportedEfforts = inferSupportedEfforts(type, id, o)
                             )
-                        }.take(30)
+                        }.distinctBy { it.id }
                         if (list.isEmpty()) error("No models returned by endpoint.")
                         list
                     }
@@ -309,7 +309,7 @@ object ProviderClients {
                                 providerName = "Claude",
                                 supportedEfforts = inferSupportedEfforts(type, id, o)
                             )
-                        }.ifEmpty {
+                        }.distinctBy { it.id }.ifEmpty {
                             listOf(
                                 ModelInfo(
                                     "claude-sonnet-4-20250514",
@@ -341,7 +341,7 @@ object ProviderClients {
                                 providerName = "Google",
                                 supportedEfforts = inferSupportedEfforts(type, id, o)
                             )
-                        }.take(25)
+                        }.distinctBy { it.id }
                     }
                 }
             }

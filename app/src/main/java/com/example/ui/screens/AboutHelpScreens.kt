@@ -105,7 +105,7 @@ fun AboutScreen(onBack: () -> Unit) {
             StudioCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
                 Text(text = "Credits and licences", style = AppText.SectionTitle, color = StudioPalette.TextPrimary)
                 Spacer(Modifier.height(8.dp))
-                CreditRow("Interface and icon geometry", "Adapted from AbsentMotion under the Apache License 2.0.")
+                CreditRow("Interface, tokens and icon geometry", "Adapted from AbsentMotion under the Apache License 2.0; palette and motion tokens plus procedural effect thumbnails follow its UI metadata.")
                 Spacer(Modifier.height(8.dp))
                 CreditRow("Inter typeface", "Licensed under the SIL Open Font License 1.1.")
                 Spacer(Modifier.height(8.dp))

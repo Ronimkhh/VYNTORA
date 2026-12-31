@@ -34,7 +34,42 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
+      - name: Compute update version
+        run: |
+          echo "VERSION_CODE=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: Restore optional signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.AI_MOTION_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.AI_MOTION_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.AI_MOTION_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            RAW="$RUNNER_TEMP/ai-motion-signing.raw"
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RAW"
+            MAGIC=$(od -An -tx1 -N4 "$RAW" | tr -d ' \n')
+            if [ "$MAGIC" = "feedfeed" ]; then
+              STORE_TYPE="JKS"
+              KEYSTORE_FILE="$RUNNER_TEMP/ai-motion-signing.jks"
+            else
+              STORE_TYPE="PKCS12"
+              KEYSTORE_FILE="$RUNNER_TEMP/ai-motion-signing.p12"
+            fi
+            mv "$RAW" "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "KEYSTORE_TYPE=$STORE_TYPE" >> "$GITHUB_ENV"
+            echo "Using repository-secret signing keystore ($STORE_TYPE)."
+          else
+            echo "No complete signing secret configured; using bundled stable update keystore."
+          fi
+
       - name: Build debug APK
+        env:
+          STORE_PASSWORD: ${{ secrets.AI_MOTION_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.AI_MOTION_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.AI_MOTION_KEY_ALIAS }}
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Upload debug APK artifact
@@ -50,19 +85,21 @@ jobs:
 
       # Release assets can be downloaded directly from a browser without logging in.
       - name: Attach APK to rolling debug release
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
           SHORT_SHA=${GITHUB_SHA::7}
+          NOTES="Automatic debug build from commit ${SHORT_SHA} on ${GITHUB_REF_NAME}. versionCode ${VERSION_CODE}, versionName ${VERSION_NAME}. Signed with the stable AI Motion update key so this APK installs over earlier builds as an update."
           if gh release view debug-latest >/dev/null 2>&1; then
             gh release upload debug-latest "$APK" --clobber
+            gh release edit debug-latest --notes "$NOTES" --prerelease
           else
             gh release create debug-latest "$APK" \
               --target "$GITHUB_SHA" \
               --title "AI Motion - Latest Debug APK" \
-              --notes "Automatic debug build from commit ${SHORT_SHA} on ${GITHUB_REF_NAME}." \
+              --notes "$NOTES" \
               --prerelease
           fi

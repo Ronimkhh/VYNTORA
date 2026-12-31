@@ -6,6 +6,7 @@ import com.example.ui.icons.TextIcons
 import com.example.ui.icons.ChromeIcons
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -83,7 +84,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -190,7 +195,7 @@ fun EffectsStackPanel(
             .height(250.dp)
             .background(colors.panel)
     ) {
-        // Left Rail matching screenshot: <- , disabled diamond, disabled curve, anchored ...
+        // Left Rail matching screenshot: back arrow, disabled diamond, disabled curve, anchored controls.
         Column(
             modifier = Modifier
                 .width(56.dp)
@@ -900,7 +905,7 @@ fun EffectsLibraryOverlay(
                             }
                         }
                     },
-                    placeholder = { Text("Search ${EffectCatalog.all.size}+ effects...", color = colors.textSecondary, fontSize = 13.sp) },
+                    placeholder = { Text("Search ${EffectCatalog.all.size}+ effects…", color = colors.textSecondary, fontSize = 13.sp) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1089,6 +1094,7 @@ private fun EffectLibraryCard(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            EffectThumbnail(def = def, modifier = Modifier.fillMaxWidth())
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1131,6 +1137,123 @@ private fun EffectLibraryCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 lineHeight = 14.sp
+            )
+        }
+    }
+}
+
+/**
+ * Procedural, catalogue-driven thumbnail. No third-party effect art is bundled: each category
+ * gets a deterministic original gradient and glyph drawn with Compose primitives.
+ */
+@Composable
+private fun EffectThumbnail(
+    def: EffectDefinition,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalAiMotionColors.current
+    val accentPair = remember(def.category) {
+        when (def.category) {
+            EffectCategory.COLOR_LIGHT -> colors.accent to colors.activeOrange
+            EffectCategory.GLOW_LIGHT -> colors.activeOrange to colors.accent
+            EffectCategory.DRAWING_EDGE -> colors.rulerGreen to colors.accent
+            EffectCategory.BLUR -> colors.textSecondary to colors.accent
+            EffectCategory.DISTORTION_WARP -> colors.accent to colors.textSecondary
+            EffectCategory.PROCEDURAL -> colors.rulerGreen to colors.activeOrange
+            EffectCategory.THREE_D -> colors.accent to colors.rail
+            EffectCategory.MOVE_TRANSFORM -> colors.accent to colors.rulerGreen
+            EffectCategory.REPEAT -> colors.textSecondary to colors.rulerGreen
+            EffectCategory.MATTE_MASK_KEY -> colors.rail to colors.textSecondary
+            EffectCategory.OPACITY_VISIBILITY -> colors.textSecondary to colors.rail
+            EffectCategory.TEXT -> colors.accent to colors.cardElevated
+            EffectCategory.OTHER -> colors.accent to colors.cardElevated
+            EffectCategory.NEW -> colors.rulerGreen to colors.accent
+            EffectCategory.AI -> colors.accent to colors.activeOrange
+        }
+    }
+    val seed = remember(def.id) { (def.id.hashCode() and 0x7fffffff) % 97 }
+    Box(
+        modifier = modifier
+            .height(72.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        accentPair.first.copy(alpha = 0.42f),
+                        colors.canvasBg,
+                        accentPair.second.copy(alpha = 0.30f)
+                    )
+                )
+            )
+            .border(1.dp, colors.borderSubtle.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            when (def.category) {
+                EffectCategory.BLUR, EffectCategory.OPACITY_VISIBILITY, EffectCategory.MATTE_MASK_KEY -> {
+                    repeat(4) { ring ->
+                        drawCircle(
+                            color = accentPair.first.copy(alpha = 0.85f - ring * 0.16f),
+                            radius = h * (0.16f + ring * 0.11f),
+                            center = Offset(w * 0.5f, h * 0.5f),
+                            style = Stroke(width = 2.2f)
+                        )
+                    }
+                }
+                EffectCategory.MOVE_TRANSFORM, EffectCategory.DISTORTION_WARP, EffectCategory.REPEAT -> {
+                    repeat(3) { i ->
+                        val x = w * (0.22f + i * 0.24f)
+                        drawLine(
+                            color = accentPair.first.copy(alpha = 0.75f - i * 0.14f),
+                            start = Offset(x, h * 0.18f),
+                            end = Offset(x + w * 0.12f, h * 0.82f),
+                            strokeWidth = 3f
+                        )
+                    }
+                    drawCircle(
+                        color = accentPair.second.copy(alpha = 0.8f),
+                        radius = h * 0.14f,
+                        center = Offset(w * 0.78f, h * 0.5f),
+                        style = Stroke(width = 2.4f)
+                    )
+                }
+                else -> {
+                    val stars = 3 + seed % 4
+                    repeat(stars) { i ->
+                        val fx = ((seed * 37 + i * 53) % 100) / 100f
+                        val fy = ((seed * 19 + i * 29) % 100) / 100f
+                        drawCircle(
+                            color = if (i % 2 == 0) accentPair.first.copy(alpha = 0.72f) else accentPair.second.copy(alpha = 0.72f),
+                            radius = h * (0.06f + (i % 3) * 0.035f),
+                            center = Offset(w * (0.12f + fx * 0.76f), h * (0.16f + fy * 0.68f))
+                        )
+                    }
+                    val wave = Path().apply {
+                        moveTo(w * 0.08f, h * 0.68f)
+                        cubicTo(w * 0.32f, h * 0.22f, w * 0.62f, h * 1.02f, w * 0.92f, h * 0.36f)
+                    }
+                    drawPath(
+                        path = wave,
+                        color = colors.textPrimary.copy(alpha = 0.65f),
+                        style = Stroke(width = 2.2f)
+                    )
+                }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = colors.panel.copy(alpha = 0.82f),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(6.dp)
+        ) {
+            Text(
+                text = def.category.title,
+                color = colors.textSecondary,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
     }

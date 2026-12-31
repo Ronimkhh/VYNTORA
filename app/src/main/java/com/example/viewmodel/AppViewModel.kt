@@ -68,6 +68,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -259,7 +261,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var playJob: Job? = null
     private var aiJob: Job? = null
-    private var renderJob: Job? = null
     private var restoreQualityJob: Job? = null
     private var exportJob: Job? = null
     private var gestureStartSnapshot: ProjectDocument? = null
@@ -280,34 +281,40 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Reactive deterministic frame renderer
+        // Reactive deterministic frame renderer. Conflate rapid scrub/playback emissions and let
+        // collectLatest cancel superseded work so the newest playhead frame always wins.
         viewModelScope.launch {
             kotlinx.coroutines.flow.combine(
                 projectRepository.activeProject,
                 _playheadMs,
-                _isFastDragging
-            ) { project, timeMs, fast ->
-                Triple(project, timeMs, fast)
-            }.collectLatest { (project, timeMs, fast) ->
+                _isFastDragging,
+                _isPlaying
+            ) { project, timeMs, fast, playing ->
+                PreviewFrameRequest(project, timeMs, fast, playing)
+            }.conflate().collectLatest { request ->
+                val project = request.project
                 if (project == null) {
                     _previewBitmap.value = null
                     return@collectLatest
                 }
-                renderJob?.cancel()
-                renderJob = viewModelScope.launch(Dispatchers.Default) {
-                    val maxDim = if (fast) 360 else 680
-                    val aspect = project.width.toFloat() / max(1, project.height)
-                    val (rw, rh) = if (aspect >= 1f) {
-                        maxDim to max(64, (maxDim / aspect).roundToInt())
-                    } else {
-                        max(64, (maxDim * aspect).roundToInt()) to maxDim
-                    }
-                    val bmp = renderer.renderFrame(project, timeMs, rw, rh, fastPreview = fast)
-                    if (isActive) {
-                        _previewBitmap.value = bmp
-                    } else {
-                        bmp.recycle()
-                    }
+                val maxDim = when {
+                    request.fast -> 288
+                    request.playing -> 540
+                    else -> 720
+                }
+                val aspect = project.width.toFloat() / max(1, project.height)
+                val (rw, rh) = if (aspect >= 1f) {
+                    maxDim to max(64, (maxDim / aspect).roundToInt())
+                } else {
+                    max(64, (maxDim * aspect).roundToInt()) to maxDim
+                }
+                val bmp = withContext(Dispatchers.Default) {
+                    renderer.renderFrame(project, request.timeMs, rw, rh, fastPreview = request.fast)
+                }
+                if (currentCoroutineContext().isActive) {
+                    _previewBitmap.value = bmp
+                } else {
+                    bmp.recycle()
                 }
             }
         }
@@ -1913,7 +1920,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val proj = activeProject.value ?: return
         stopPlayback()
         _exportOutcome.value = null
-        _exportProgress.value = ExportProgress(0, 1, "Initializing encoder...")
+        _exportProgress.value = ExportProgress(0, 1, "Initializing encoder…")
         exportJob?.cancel()
         exportJob = viewModelScope.launch {
             val outcome = Mp4Exporter.exportProjectToMp4(
@@ -1945,3 +1952,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         renderer.release()
     }
 }
+
+private data class PreviewFrameRequest(
+    val project: ProjectDocument?,
+    val timeMs: Long,
+    val fast: Boolean,
+    val playing: Boolean
+)

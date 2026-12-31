@@ -9,6 +9,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
 import com.example.model.AnimationSpeed
+import com.example.ui.transplant.motion.DefaultMotionTokens
+import com.example.ui.transplant.motion.LocalMotionTokens
+import com.example.ui.transplant.tokens.LocalSourcePalette
+import com.example.ui.transplant.tokens.SourcePalettes
 
 val LocalAiMotionColors = staticCompositionLocalOf { StrictThemeColors }
 val LocalAnimationSpeed = staticCompositionLocalOf { AnimationSpeed.NORMAL }
@@ -66,7 +70,9 @@ fun AiMotionTheme(
     CompositionLocalProvider(
         LocalAiMotionColors provides StrictThemeColors,
         LocalAnimationSpeed provides animationSpeed,
-        LocalReduceMotion provides reduceMotion
+        LocalReduceMotion provides reduceMotion,
+        LocalMotionTokens provides DefaultMotionTokens,
+        LocalSourcePalette provides SourcePalettes.AbsentMotion
     ) {
         MaterialTheme(
             colorScheme = StrictColorScheme,

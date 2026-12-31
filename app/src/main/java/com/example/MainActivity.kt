@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -99,12 +100,20 @@ class MainActivity : ComponentActivity() {
             var showCreateProjectSheet by remember { mutableStateOf(false) }
             var infoPage by remember { mutableStateOf<InfoPage?>(null) }
 
-            // Keyboard-open hides the bottom navigation and restores it on close.
+            // Keyboard-open hides the bottom navigation and restores it on close. The Editor
+            // and immersive AI Studio routes never show the shell navigation; they own their insets.
             val density = LocalDensity.current
             val imeVisible = WindowInsets.ime.getBottom(density) > 0
-            val navVisible = !aiStudioOpen && !imeVisible && appMode != AppMode.AGENT
+            val immersiveRoute = aiStudioOpen || appMode == AppMode.AGENT || appMode == AppMode.EDITOR
+            val navVisible = !immersiveRoute && !imeVisible
 
-            // While inside the Editor the Projects tab is active in the app navigation.
+            // Top-level tabs reserve a deterministic strip above the system navigation bar so the
+            // nav can be overlaid without resizing the content viewport during tab switches.
+            val navigationBarInsetDp = with(density) {
+                WindowInsets.navigationBars.getBottom(density).toDp()
+            }
+            val topLevelBottomReserve = if (immersiveRoute || imeVisible) 0.dp else 56.dp + navigationBarInsetDp
+
             val activeTab = when (appMode) {
                 AppMode.EDITOR, AppMode.AGENT -> AppBottomTab.PROJECTS
                 AppMode.HOME -> AppBottomTab.HOME
@@ -134,8 +143,11 @@ class MainActivity : ComponentActivity() {
 
             AiMotionTheme(animationSpeed = animationSpeed, reduceMotion = reduceMotion) {
                 Box(modifier = Modifier.fillMaxSize().background(StudioPalette.MainBg)) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = topLevelBottomReserve)
+                    ) {
                             saveableStateHolder.SaveableStateProvider(destinationKey) {
                             when {
                                 // Immersive AI Studio pushed route: bottom navigation hidden.
@@ -257,7 +269,7 @@ class MainActivity : ComponentActivity() {
                                             onCancelExport = { viewModel.cancelMp4Export() },
                                             onClearExportOutcome = { viewModel.clearExportOutcome() },
                                             onOpenAiStudio = { viewModel.openAiStudio() },
-                                            bottomInsetHandledByShell = navVisible
+                                            bottomInsetHandledByShell = false
                                         )
                                     } else if (projectsLoading) {
                                         // Resume check is still reading local projects; avoid flashing the empty state.
@@ -341,14 +353,14 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             }
-                        }
+                    }
 
-                        if (navVisible) {
-                            AppBottomNav(
-                                activeTab = activeTab,
-                                onSelectTab = { viewModel.selectBottomTab(it) }
-                            )
-                        }
+                    if (navVisible) {
+                        AppBottomNav(
+                            activeTab = activeTab,
+                            onSelectTab = { viewModel.selectBottomTab(it) },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
                     }
 
                     // Full-screen info pages opened from Settings → About.
@@ -366,7 +378,7 @@ class MainActivity : ComponentActivity() {
                             .align(Alignment.BottomCenter)
                             .then(
                                 if (navVisible) {
-                                    Modifier.padding(bottom = 72.dp)
+                                    Modifier.padding(bottom = topLevelBottomReserve + 16.dp)
                                 } else {
                                     Modifier.navigationBarsPadding().padding(bottom = 24.dp)
                                 }
