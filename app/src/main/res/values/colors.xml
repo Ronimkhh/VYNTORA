@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Strict studio palette. Mirrors com.example.ui.theme.StudioPalette. -->
+    <color name="studio_main_bg">#17191D</color>
+    <color name="studio_card_panel">#22252B</color>
+    <color name="studio_secondary_panel">#282C33</color>
+    <color name="studio_input_bg">#30343B</color>
+    <color name="studio_elevated">#343941</color>
+    <color name="studio_text_primary">#F3F4F6</color>
+    <color name="studio_text_secondary">#A1A6B0</color>
+    <color name="studio_text_muted">#737B87</color>
+    <color name="studio_accent">#91A9C9</color>
+    <color name="studio_accent_hover">#A7BAD4</color>
+    <color name="studio_accent_subtle_bg">#303B49</color>
+    <color name="studio_focus_border">#91A9C9</color>
+    <color name="studio_border">#383D46</color>
+    <color name="studio_divider">#30343B</color>
+    <color name="studio_selected_border">#91A9C9</color>
+    <color name="studio_success">#7FA995</color>
+    <color name="studio_warning">#D0AE78</color>
+    <color name="studio_error">#C98282</color>
+    <color name="studio_info">#91A9C9</color>
+</resources>
