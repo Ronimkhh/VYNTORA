@@ -471,7 +471,7 @@ private fun AiStudioMainView(
             )
             workspaceViews.forEachIndexed { index, (view, title, description) ->
                 if (index > 0) Spacer(Modifier.height(8.dp))
-                SettingsActionRow(
+                SettingActionRow(
                     icon = when (view) {
                         AiStudioView.PLAN -> TextIcons.Tick
                         AiStudioView.PROGRESS -> PanelIcons.Speed

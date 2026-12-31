@@ -1756,10 +1756,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         sendChatPromptInternal(lastUser.text, appendUserMessage = false)
     }
 
-    fun revertAiVersion(versionId: String) {
-        val proj = activeProject.value ?: return
-        if (projectRepository.revertToAiVersion(proj.id, versionId)) {
+    fun revertAiVersion(versionId: String): Boolean {
+        val proj = activeProject.value ?: return false
+        return if (projectRepository.revertToAiVersion(proj.id, versionId)) {
             showToast("Reverted to previous version")
+            true
+        } else {
+            showToast("Couldn't revert this AI version")
+            false
         }
     }
 

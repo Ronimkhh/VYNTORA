@@ -615,11 +615,11 @@ internal object OutlineEffect {
 
                                 val px = rowBuf[x]
 
-                                var r = (px ushr 16) and 255
+                                var r = ((px ushr 16) and 255).toFloat()
 
-                                var g = (px ushr 8) and 255
+                                var g = ((px ushr 8) and 255).toFloat()
 
-                                var b = px and 255
+                                var b = (px and 255).toFloat()
 
                                 val mix = (
                                     cov * rimStrength

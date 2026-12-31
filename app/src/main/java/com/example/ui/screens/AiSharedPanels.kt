@@ -47,6 +47,7 @@ import com.example.ui.components.StudioIconButton
 import com.example.ui.components.StudioSegmentedControl
 import com.example.ui.components.StudioSwitch
 import com.example.ui.components.StudioTextField
+import com.example.ui.components.studioClickable
 import com.example.ui.icons.AppNavIcons
 import com.example.ui.icons.ChromeIcons
 import com.example.ui.icons.HomeIcons
@@ -163,7 +164,7 @@ internal fun SettingActionRow(
             .clip(RoundedCornerShape(10.dp))
             .background(StudioPalette.CardPanel)
             .border(1.dp, StudioPalette.Border, RoundedCornerShape(10.dp))
-            .then(com.example.ui.components.studioClickable(onClick = onClick))
+            .studioClickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

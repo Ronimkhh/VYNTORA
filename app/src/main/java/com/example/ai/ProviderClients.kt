@@ -198,13 +198,14 @@ object ProviderClients {
                 if (reply.isBlank()) {
                     error("Built-in Gemini returned an empty reply. Check App Check registration (debug token in debug builds, reCAPTCHA key in release).")
                 }
-                "Connected via Firebase AI Logic (${reply.trim().take(20)})"
+                return@runCatching "Connected via Firebase AI Logic (${reply.trim().take(20)})"
             }
             val key = apiKey.trim()
             if (key.isEmpty()) error("API key is required.")
             val cleanBase = baseUrl.trim().trimEnd('/')
 
             when (type) {
+                BuiltInProviderType.GOOGLE_BUILTIN -> error("Built-in Gemini is handled above.")
                 BuiltInProviderType.OPENAI, BuiltInProviderType.CUSTOM -> {
                     val req = Request.Builder()
                         .url("$cleanBase/models")
